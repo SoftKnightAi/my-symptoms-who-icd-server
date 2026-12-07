@@ -313,14 +313,20 @@ function createWhoIcdService({
     };
 }
 
-function createServer(options = {}) {
+function createRequestHandler(options = {}) {
     const {
         rateLimit = 30,
         rateWindowMs = 60_000,
         now = Date.now,
         logger = console,
     } = options;
-    const whoIcd = createWhoIcdService({ ...options, logger, now });
+    const whoIcd = createWhoIcdService({
+        ...options,
+        clientId: options.clientId ?? process.env.WHO_ICD_CLIENT_ID,
+        clientSecret: options.clientSecret ?? process.env.WHO_ICD_CLIENT_SECRET,
+        logger,
+        now,
+    });
     const rateBuckets = new Map();
     const cleanupTimer = setInterval(() => {
         const cutoff = now() - rateWindowMs;
@@ -334,7 +340,7 @@ function createServer(options = {}) {
 
     cleanupTimer.unref();
 
-    const server = http.createServer(async (request, response) => {
+    const requestHandler = async (request, response) => {
         let url;
 
         try {
@@ -449,10 +455,18 @@ function createServer(options = {}) {
             jsonResponse(response, 200, details);
             return;
         }
+    };
 
-    });
+    requestHandler.close = () => clearInterval(cleanupTimer);
 
-    server.on('close', () => clearInterval(cleanupTimer));
+    return requestHandler;
+}
+
+function createServer(options = {}) {
+    const requestHandler = createRequestHandler(options);
+    const server = http.createServer(requestHandler);
+
+    server.on('close', requestHandler.close);
 
     return server;
 }
@@ -485,5 +499,6 @@ if (require.main === module) {
 
 module.exports = {
     createServer,
+    createRequestHandler,
     isValidEntityPath,
 };

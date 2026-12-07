@@ -2,9 +2,12 @@
 
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
+const http = require('node:http');
 const test = require('node:test');
 
 const { createServer } = require('./index');
+const searchFunction = require('./api/who-icd/search');
+const detailsFunction = require('./api/who-icd/details');
 
 function jsonResponse(status, body) {
     return new Response(JSON.stringify(body), {
@@ -26,6 +29,29 @@ async function listen(t, options = {}) {
 
     return `http://127.0.0.1:${server.address().port}`;
 }
+
+async function listenHandler(t, handler) {
+    const server = http.createServer(handler);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => {
+        handler.close?.();
+
+        return new Promise((resolve) => server.close(resolve));
+    });
+
+    return `http://127.0.0.1:${server.address().port}`;
+}
+
+test('Vercel function entry points handle their API paths', async (t) => {
+    const searchBaseUrl = await listenHandler(t, searchFunction);
+    const detailsBaseUrl = await listenHandler(t, detailsFunction);
+    const searchResponse = await fetch(`${searchBaseUrl}/api/who-icd/search`);
+    const detailsResponse = await fetch(`${detailsBaseUrl}/api/who-icd/details?entity_path=https%3A%2F%2Fexample.com`);
+
+    assert.equal(searchResponse.status, 422);
+    assert.equal(detailsResponse.status, 422);
+});
 
 test('search returns the localized WHO result shape', async (t) => {
     const calls = [];
