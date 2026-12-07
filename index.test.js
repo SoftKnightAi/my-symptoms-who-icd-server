@@ -194,15 +194,20 @@ test('rejects invalid search inputs and enforces the request limit', async (t) =
 });
 
 test('returns service unavailable when WHO credentials are missing', async (t) => {
+    const errors = [];
     const baseUrl = await listen(t, {
         clientId: '',
         clientSecret: '',
+        logger: { error: (message) => errors.push(message) },
         fetchImpl: async () => {
             assert.fail('WHO must not be contacted without credentials.');
         },
     });
     const response = await fetch(`${baseUrl}/api/who-icd/search?q=migraine`);
+    const secondResponse = await fetch(`${baseUrl}/api/who-icd/search?q=headache`);
 
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), { message: 'WHO ICD service is temporarily unavailable.' });
+    assert.equal(secondResponse.status, 503);
+    assert.deepEqual(errors, ['WHO ICD credentials are not configured.']);
 });

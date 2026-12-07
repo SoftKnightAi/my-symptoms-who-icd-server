@@ -122,6 +122,7 @@ function createWhoIcdService({
     let cachedToken = null;
     let tokenExpiresAt = 0;
     let pendingTokenRequest = null;
+    let missingCredentialsLogged = false;
 
     async function fetchJson(url, options, operation) {
         let response;
@@ -158,6 +159,11 @@ function createWhoIcdService({
         }
 
         if (!clientId || !clientSecret) {
+            if (!missingCredentialsLogged) {
+                logger.error('WHO ICD credentials are not configured.');
+                missingCredentialsLogged = true;
+            }
+
             return null;
         }
 
